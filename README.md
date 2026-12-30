@@ -67,11 +67,12 @@ Erro máximo nos logits contra a CPU, em 64 passos: 0,0005.
 - [x] Texto do usuário e amostragem
 - [x] Todo o modelo na GPU, sem cópias intermediárias
 - [x] Kernel matriz-vetor otimizado
-- [ ] Respostas a perguntas, com um modelo treinado para seguir instruções
+
+Próxima versão: treinar o Tucano-160m para responder perguntas e comparar as saídas antes e depois.
 
 ## Limitações
 
-O Tucano-160m é um modelo base: ele continua o texto, mas não responde perguntas. Também pode repetir frases e inventar fatos. Uma fase posterior vai usar um modelo treinado para seguir instruções.
+O Tucano-160m é um modelo base: ele continua o texto, mas não responde perguntas. Também pode repetir frases e inventar fatos.
 
 ## English
 
@@ -114,7 +115,7 @@ Inference for [Tucano-160m](https://huggingface.co/TucanoBR/Tucano-160m), a Port
 
 Maximum logit error against the CPU over 64 steps: 0.0005.
 
-**Next:** answer questions with an instruction-tuned model.
+**Next version:** train Tucano-160m to answer questions and compare the output before and after.
 
 **Limitations:** Tucano-160m is a base model: it continues text but does not answer questions. It may also repeat itself and make up facts.
 
