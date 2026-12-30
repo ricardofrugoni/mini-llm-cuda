@@ -9,21 +9,33 @@ Inferência do [Tucano-160m](https://huggingface.co/TucanoBR/Tucano-160m), um LL
 1. Abra `notebooks/mini_llm_cuda.ipynb` no Kaggle ou no Colab.
 2. Escolha uma GPU T4 e ligue a internet.
 3. Execute todas as células.
-4. Para gerar outro texto, troque `PROMPT` na seção 8 e execute só essa célula.
+4. Para gerar outro texto, troque `PROMPT` na seção 4 e execute só essa célula.
+
+O notebook baixa este repositório e compila o código com:
+
+```
+nvcc -std=c++17 -O3 -arch=sm_75 src/*.cpp src/*.cu -lcublas -o mini_llm
+```
+
+## Exemplo
+
+Entrada: `A floresta da Amazônia é conhecida por sua`
+
+Saída, com temperatura 0 e penalidade de repetição 1,2:
+
+> A floresta da Amazônia é conhecida por sua biodiversidade e seu papel na manutenção do equilíbrio ecológico. No entanto, a perda de florestas pode ter impactos negativos significativos no meio ambiente, nos ecossistemas locais e nas comunidades indígenas.
 
 ## Como funciona
 
-| Seção | O que faz |
-|---|---|
-| 1. Conversão | Lê o `safetensors` com NumPy, converte `bfloat16` em `float32`, reordena Q e K para o RoPE e grava pesos e vocabulário em binário. |
-| 2. Transformer em CPU | Versão de referência. Executa as 12 camadas: RMSNorm, atenção com RoPE e KV cache, e SwiGLU. A multiplicação matriz-vetor é uma interface (`MatVec`), então trocar de backend não muda o modelo. |
-| 3. Multiplicação na GPU | Envia os pesos à GPU uma única vez e multiplica por um dos três kernels próprios ou pelo `cublasSgemv`. Copia os vetores em cada uma das 85 multiplicações por token. |
-| 4. Modelo na GPU | Executa todas as operações em kernels CUDA e mantém os vetores e o KV cache na GPU. Só os logits voltam para a CPU. |
-| 5. Escolha do token | Aplica penalidade de repetição, temperatura e top-p aos logits. |
-| 6. Programa | Converte o texto em tokens (BPE) e gera um token por vez, usando cada saída como próxima entrada. Também mede a banda de memória de cada kernel. |
-| 7. Validação | Compara todos os logits da GPU com os da CPU. O erro máximo aceito é 0,01. |
-| 8. Geração | Um teste de saída fixa e uma célula para o seu texto. |
-| 9. Desempenho | Mede tokens por segundo em todas as versões e GB/s em cada kernel. |
+| Etapa | Arquivo | O que faz |
+|---|---|---|
+| 1. Conversão | `notebooks/mini_llm_cuda.ipynb` | Lê o `safetensors` com NumPy, converte `bfloat16` em `float32`, reordena Q e K para o RoPE e grava pesos e vocabulário em binário. |
+| 2. Leitura | `checkpoint.h`, `tokenizer.h` | Carrega os pesos e converte texto em tokens (BPE). |
+| 3. Transformer em CPU | `transformer.h`, `matvec.h` | Versão de referência. Executa as 12 camadas: RMSNorm, atenção com RoPE e KV cache, e SwiGLU. |
+| 4. Multiplicação na GPU | `device_matvec.cu`, `cuda_matvec.cu` | Multiplica por um dos três kernels próprios ou pelo `cublasSgemv`. Na versão que só acelera a multiplicação, copia os vetores 85 vezes por token. |
+| 5. Modelo na GPU | `cuda_transformer.cu` | Executa todas as operações em kernels CUDA e mantém os vetores e o KV cache na GPU. Só os logits voltam para a CPU. |
+| 6. Escolha do token | `sampler.h` | Aplica penalidade de repetição, temperatura e top-p aos logits. |
+| 7. Programa | `main.cpp`, `benchmark.cu` | Modos `gerar`, `validar` (compara os logits com os da CPU; erro máximo de 0,01) e `medir` (banda de memória de cada kernel). |
 
 O caminho de um token:
 
@@ -78,19 +90,17 @@ O Tucano-160m é um modelo base: ele continua o texto, mas não responde pergunt
 
 Inference for [Tucano-160m](https://huggingface.co/TucanoBR/Tucano-160m), a Portuguese LLM with Llama architecture, written in C++ and CUDA, without PyTorch.
 
-**Run:** open `notebooks/mini_llm_cuda.ipynb` in Kaggle or Colab, select a T4 GPU, enable internet access and run all cells. To generate other text, change `PROMPT` (in Portuguese) in section 8 and run that cell.
+**Run:** open `notebooks/mini_llm_cuda.ipynb` in Kaggle or Colab, select a T4 GPU, enable internet access and run all cells. To generate other text, change `PROMPT` (in Portuguese) in section 4 and run that cell. The notebook clones this repository and compiles `src/`.
 
-| Section | What it does |
-|---|---|
-| 1. Conversion | Reads `safetensors` with NumPy, converts `bfloat16` to `float32`, reorders Q and K for RoPE and writes weights and vocabulary as binary files. |
-| 2. CPU Transformer | Reference version. Runs the 12 layers: RMSNorm, attention with RoPE and KV cache, and SwiGLU. Matrix-vector multiplication is an interface (`MatVec`), so changing the backend does not change the model. |
-| 3. GPU multiplication | Uploads the weights once and multiplies with one of three custom kernels or `cublasSgemv`. Copies the vectors in each of the 85 multiplications per token. |
-| 4. GPU model | Runs every operation in CUDA kernels and keeps the vectors and the KV cache on the GPU. Only the logits return to the CPU. |
-| 5. Token choice | Applies repetition penalty, temperature and top-p to the logits. |
-| 6. Program | Converts text to tokens (BPE) and generates one token at a time, feeding each output back as input. Also measures the memory bandwidth of each kernel. |
-| 7. Validation | Compares all GPU logits with the CPU. The maximum accepted error is 0.01. |
-| 8. Generation | A fixed-output test and a cell for your own text. |
-| 9. Performance | Measures tokens per second for every version and GB/s for each kernel. |
+| Step | File | What it does |
+|---|---|---|
+| 1. Conversion | `notebooks/mini_llm_cuda.ipynb` | Reads `safetensors` with NumPy, converts `bfloat16` to `float32`, reorders Q and K for RoPE and writes weights and vocabulary as binary files. |
+| 2. Loading | `checkpoint.h`, `tokenizer.h` | Loads the weights and converts text to tokens (BPE). |
+| 3. CPU Transformer | `transformer.h`, `matvec.h` | Reference version. Runs the 12 layers: RMSNorm, attention with RoPE and KV cache, and SwiGLU. |
+| 4. GPU multiplication | `device_matvec.cu`, `cuda_matvec.cu` | Multiplies with one of three custom kernels or `cublasSgemv`. The version that only accelerates multiplication copies the vectors 85 times per token. |
+| 5. GPU model | `cuda_transformer.cu` | Runs every operation in CUDA kernels and keeps the vectors and the KV cache on the GPU. Only the logits return to the CPU. |
+| 6. Token choice | `sampler.h` | Applies repetition penalty, temperature and top-p to the logits. |
+| 7. Program | `main.cpp`, `benchmark.cu` | Modes `gerar` (generate), `validar` (compares logits with the CPU; maximum error of 0.01) and `medir` (memory bandwidth of each kernel). |
 
 **Performance:** Tesla T4 on Kaggle, median of three 100-step runs.
 
